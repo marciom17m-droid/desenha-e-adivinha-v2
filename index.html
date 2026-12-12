@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Desenha e Adivinha</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;height:100dvh;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;background:#1a1a2e;color:#eee}
+.screen{display:none;flex-direction:column;height:100%;height:100dvh;padding:8px;gap:6px}
+.screen.active{display:flex}
+h1{text-align:center;font-size:1.6rem;margin:8px 0}
+.btn{border:none;border-radius:10px;padding:12px 16px;font-size:16px;font-weight:700;cursor:pointer}
+.btn-primary{background:#e94560;color:#fff}
+.btn-success{background:#0f9d58;color:#fff}
+.btn-secondary{background:#333;color:#eee}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input,select,textarea{width:100%;padding:12px;border-radius:10px;border:2px solid #333;background:#16213e;color:#eee;font-size:16px}
+label{font-size:14px;opacity:.85;display:block;margin-top:4px}
+#canvas-wrap{flex:1 1 auto;min-height:180px;position:relative;background:#ffffff;border-radius:12px;overflow:hidden;border:2px solid #555}
+canvas{display:block;width:100%;height:100%;touch-action:none;background:#fff}
+#tools{display:none;flex-wrap:wrap;gap:6px;align-items:center;flex:0 0 auto;max-height:130px;overflow-y:auto;padding:4px 0}
+#tools.show{display:flex}
+.color{width:26px;height:26px;border-radius:50%;border:2px solid #555;cursor:pointer;flex-shrink:0}
+.color.active{border-color:#fff;box-shadow:0 0 0 2px #e94560}
+.chat{flex:0 0 90px;overflow-y:auto;background:#16213e;border-radius:10px;padding:6px;font-size:13px}
+.players{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;flex:0 0 auto}
+.player-tag{background:#333;padding:4px 8px;border-radius:8px}
+.error-box{color:#ff6b6b;font-size:14px;min-height:18px}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:50}
+.overlay.active{display:flex}
+.overlay-box{background:#16213e;padding:24px;border-radius:16px;text-align:center;max-width:90%}
+.topbar{display:flex;justify-content:space-between;align-items:center;flex:0 0 auto;gap:8px}
+#word-display{font-size:17px;letter-spacing:2px;font-weight:700;text-align:center;flex:1}
+#timer{font-size:20px;font-weight:800;color:#e94560;min-width:40px}
+#score-me{min-width:50px;text-align:right;font-size:14px}
+.guess-row{display:flex;gap:6px;flex:0 0 auto}
+.guess-row input{flex:1}
+</style>
+</head>
+<body>
+<div id="screen-start" class="screen active">
+  <h1>✏️ Desenha e Adivinha</h1>
+  <input id="input-name" placeholder="O teu nome" maxlength="16" autocomplete="off">
+  <button class="btn btn-primary" id="btn-create" style="margin-top:8px">Criar Sala</button>
+  <div style="text-align:center;margin:6px 0;opacity:.6">ou</div>
+  <input id="input-code" placeholder="Código da sala" maxlength="4" style="text-transform:uppercase;letter-spacing:4px;text-align:center" autocomplete="off">
+  <button class="btn btn-secondary" id="btn-join" style="margin-top:8px">Entrar</button>
+  <div class="error-box" id="start-error"></div>
+  <button class="btn btn-secondary" id="btn-words" style="margin-top:auto">Gerir Palavras</button>
+</div>
+<div id="screen-lobby" class="screen">
+  <div style="text-align:center">
+    <div style="opacity:.7;font-size:13px">Código da sala</div>
+    <div id="lobby-code" style="font-size:36px;font-weight:800;letter-spacing:6px">----</div>
+  </div>
+  <div class="players" id="lobby-players"></div>
+  <label>Pontos para vencer
+    <select id="win-score">
+      <option value="100">100</option>
+      <option value="200">200</option>
+      <option value="300">300</option>
+      <option value="500" selected>500</option>
+      <option value="800">800</option>
+    </select>
+  </label>
+  <label>Tempo por ronda (segundos)
+    <select id="round-time">
+      <option value="60">60</option>
+      <option value="90" selected>90</option>
+      <option value="120">120</option>
+    </select>
+  </label>
+  <button class="btn btn-success" id="btn-start-game" disabled>Começar Jogo</button>
+  <button class="btn btn-secondary" id="btn-leave-lobby">Sair</button>
+</div>
+<div id="screen-game" class="screen">
+  <div class="topbar">
+    <div id="timer">90</div>
+    <div id="word-display">----</div>
+    <div id="score-me">0 pts</div>
+  </div>
+  <div id="canvas-wrap"><canvas id="c"></canvas></div>
+  <div id="tools">
+    <div id="colors" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+    <button class="btn btn-secondary" data-size="3">Fino</button>
+    <button class="btn btn-secondary" data-size="8">Médio</button>
+    <button class="btn btn-secondary" data-size="16">Grosso</button>
+    <button class="btn btn-secondary" id="btn-eraser">Borracha</button>
+    <button class="btn btn-secondary" id="btn-fill">Balde</button>
+    <button class="btn btn-secondary" id="btn-undo">Desfazer</button>
+    <button class="btn btn-secondary" id="btn-clear">Limpar</button>
+    <button class="btn btn-secondary" id="btn-hint">Mostrar letra</button>
+  </div>
+  <div class="players" id="game-players"></div>
+  <div class="chat" id="chat"></div>
+  <div class="guess-row">
+    <input id="guess-input" placeholder="O teu palpite..." maxlength="40" autocomplete="off">
+    <button class="btn btn-primary" id="btn-guess">OK</button>
+  </div>
+</div>
+<div id="screen-end" class="screen">
+  <h2 style="text-align:center">Fim de jogo!</h2>
+  <div id="podium" style="flex:1;overflow:auto"></div>
+  <button class="btn btn-success" id="btn-play-again">Jogar outra vez</button>
+  <button class="btn btn-secondary" id="btn-leave-end">Sair</button>
+</div>
+<div id="screen-words" class="screen">
+  <h2>Palavras personalizadas</h2>
+  <textarea id="custom-words" style="flex:1;width:100%;background:#16213e;color:#eee;border:2px solid #333;border-radius:10px;padding:10px" placeholder="palavra1, palavra2, ..."></textarea>
+  <button class="btn btn-primary" id="btn-save-words">Guardar</button>
+  <button class="btn btn-secondary" id="btn-back-words">Voltar</button>
+</div>
+<div class="overlay" id="overlay-waiting"><div class="overlay-box"><div id="waiting-text">A ligar...</div></div></div>
+<div class="overlay" id="overlay-round-end"><div class="overlay-box"><div id="round-end-text"></div></div></div>
+<script>
+const DEFAULT_WORDS=`cadeira,mesa,sofá,cama,almofada,cobertor,candeeiro,janela,porta,chave,escada,telhado,espelho,armário,gaveta,prateleira,tapete,cortina,relógio,frigorífico,fogão,forno,micro-ondas,chávena,prato,garfo,faca,colher,panela,frigideira,chaleira,garrafa,copo,sandes,bica,pastel de nata,bacalhau,chouriço,salsicha,queijo,pão,manteiga,leite,ovos,arroz,massa,batata,cenoura,tomate,alface,maçã,pêra,laranja,banana,morango,uva,melão,melancia,autocarro,comboio,carro,bicicleta,mota,barco,avião,semáforo,estrada,ponte,castelo,praia,mar,rio,montanha,árvore,flor,girassol,folha,sol,lua,estrela,nuvem,chuva,guarda-chuva,vento,neve,telemóvel,computador,televisão,rádio,auscultadores,carregador,óculos,camisola,calças,sapatilhas,meias,chapéu,cachecol,luva,cinto,carteira,mochila,vassoura,balde,esponja,sabão,escova,pasta de dentes,toalha,sabonete,champô,livro,caneta,lápis,borracha,caderno,quadro,giz,professor,aluno,escola,hospital,médico,enfermeiro,polícia,bombeiro,carteiro,padeiro,cozinheiro,supermercado,farmácia,banco,igreja,mercado,feira,cinema,teatro,museu,jardim,parque,piscina,bola,rede,raquete,skate,guitarra,piano,flauta,tambor,microfone,sofá,secretária,impressora,rato,teclado,ecrã,cabo,tomada,interruptor,lâmpada,vela,cão,gato,pássaro,peixe,tartaruga,coelho,cavalo,vaca,porco,galinha,pato,ovelha,trator,vinho,cerveja,sumo,água,café,chá,chocolate,biscoito,bolo,gelado,iogurte,mel,açúcar,sal,azeite,vinagre`.split(',').map(w=>w.trim()).filter(Boolean);
+const COLORS=['#000000','#ffffff','#e94560','#0f9d58','#3d6bff','#ffcf3f','#ff7eb6','#13a3a0','#9b59b6','#e67e22','#1abc9c','#34495e','#7f8c8d','#c0392b','#27ae60','#8e44ad'];
+const state={peer:null,conns:{},isHost:false,roomCode:'',me:{id:'',name:''},players:{},currentDrawerId:null,word:null,roundTime:90,roundDuration:90,winScore:500,revealedCount:0,hintPositions:[],drawing:false,tool:'pen',color:'#000000',size:8,history:[],maxHistory:12,timerId:null,guessedThisRound:new Set()};
+function $(id){return document.getElementById(id)}
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));$(id).classList.add('active')}
+function showOverlay(id){document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('active'));if(id)$(id).classList.add('active')}
+function showError(id,msg){$(id).textContent=msg||''}
+function hideError(id){$(id).textContent=''}
+function generateRoomCode(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
+function loadCustomWords(){try{return JSON.parse(localStorage.getItem('dea_words')||'[]')}catch{return[]}}
+function saveCustomWords(arr){localStorage.setItem('dea_words',JSON.stringify(arr))}
+function allWords(){return [...new Set([...DEFAULT_WORDS,...loadCustomWords()])].filter(Boolean)}
+function pickWord(){const w=allWords();return w[Math.floor(Math.random()*w.length)]}
+function prepareHints(word){const letters=[...word].map((ch,i)=>({ch,i})).filter(x=>x.ch!==' ');state.hintPositions=letters.map(x=>x.i).sort(()=>Math.random()-0.5);state.revealedCount=0}
+function makeHint(){if(!state.word)return'';const arr=[...state.word].map(ch=>ch===' '?'  ':'_');for(let i=0;i<state.revealedCount&&i<state.hintPositions.length;i++){const pos=state.hintPositions[i];arr[pos]=state.word[pos]}return arr.join(' ')}
+const canvas=$('c'),ctx=canvas.getContext('2d');let dpr=1;
+function resizeCanvas(){const wrap=$('canvas-wrap');if(!wrap)return;const r=wrap.getBoundingClientRect();if(r.width<10||r.height<10)return;dpr=Math.min(window.devicePixelRatio||1,2);const prev=canvas.toDataURL();canvas.width=Math.floor(r.width*dpr);canvas.height=Math.floor(r.height*dpr);canvas.style.width=r.width+'px';canvas.style.height=r.height+'px';ctx.setTransform(dpr,0,0,dpr,0,0);ctx.lineCap='round';ctx.lineJoin='round';if(prev&&prev.length>100){const img=new Image();img.onload=()=>ctx.drawImage(img,0,0,r.width,r.height);img.src=prev}else{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,r.width,r.height)}}
+function getPos(e){const r=canvas.getBoundingClientRect();const t=e.touches?e.touches[0]:e;return{x:t.clientX-r.left,y:t.clientY-r.top}}
+function saveHistory(){try{if(state.history.length>=state.maxHistory)state.history.shift();state.history.push(canvas.toDataURL('image/png',0.7))}catch{}}
+function restoreHistory(){if(!state.history.length)return;const data=state.history.pop();const img=new Image();img.onload=()=>{const r=$('canvas-wrap').getBoundingClientRect();ctx.clearRect(0,0,r.width,r.height);ctx.drawImage(img,0,0,r.width,r.height)};img.src=data}
+function clearCanvas(){const r=$('canvas-wrap').getBoundingClientRect();ctx.fillStyle='#ffffff';ctx.fillRect(0,0,r.width,r.height);saveHistory()}
+function hexToRgb(hex){const n=parseInt(hex.slice(1),16);return{r:(n>>16)&255,g:(n>>8)&255,b:n&255}}
+function floodFill(x,y,fillColor){const w=canvas.width,h=canvas.height;const img=ctx.getImageData(0,0,w,h);const data=img.data;const sx=Math.floor(x*dpr),sy=Math.floor(y*dpr);if(sx<0||sy<0||sx>=w||sy>=h)return;const i=(sy*w+sx)*4;const tr=data[i],tg=data[i+1],tb=data[i+2],ta=data[i+3];const fc=hexToRgb(fillColor);if(tr===fc.r&&tg===fc.g&&tb===fc.b&&ta===255)return;const stack=[[sx,sy]];const seen=new Uint8Array(w*h);while(stack.length){const [cx,cy]=stack.pop();const idx=cy*w+cx;if(seen[idx])continue;seen[idx]=1;const p=idx*4;if(data[p]!==tr||data[p+1]!==tg||data[p+2]!==tb||data[p+3]!==ta)continue;data[p]=fc.r;data[p+1]=fc.g;data[p+2]=fc.b;data[p+3]=255;if(cx>0)stack.push([cx-1,cy]);if(cx<w-1)stack.push([cx+1,cy]);if(cy>0)stack.push([cx,cy-1]);if(cy<h-1)stack.push([cx,cy+1])}ctx.putImageData(img,0,0)}
+function startDraw(e){if(state.currentDrawerId!==state.me.id)return;e.preventDefault();const p=getPos(e);state.drawing=true;if(state.tool==='fill'){floodFill(p.x,p.y,state.color);broadcast({type:'fill',x:p.x,y:p.y,color:state.color});saveHistory();return}ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.strokeStyle=state.tool==='eraser'?'#ffffff':state.color;ctx.lineWidth=state.size;broadcast({type:'draw-start',x:p.x,y:p.y,color:ctx.strokeStyle,size:state.size})}
+function moveDraw(e){if(!state.drawing||state.currentDrawerId!==state.me.id)return;e.preventDefault();const p=getPos(e);ctx.lineTo(p.x,p.y);ctx.stroke();broadcast({type:'draw-move',x:p.x,y:p.y})}
+function endDraw(){if(!state.drawing)return;state.drawing=false;saveHistory();broadcast({type:'draw-end'})}
+canvas.addEventListener('mousedown',startDraw);canvas.addEventListener('mousemove',moveDraw);canvas.addEventListener('mouseup',endDraw);canvas.addEventListener('mouseleave',endDraw);
+canvas.addEventListener('touchstart',startDraw,{passive:false});canvas.addEventListener('touchmove',moveDraw,{passive:false});canvas.addEventListener('touchend',endDraw);
+function broadcast(msg){if(state.isHost){Object.values(state.conns).forEach(c=>{try{c.send(msg)}catch{}})}else if(state.conns.host){try{state.conns.host.send(msg)}catch{}}}
+function sendTo(id,msg){const c=state.conns[id];if(c)try{c.send(msg)}catch{}}
+function handleMessage(fromId,msg){switch(msg.type){case 'hello':if(state.isHost){state.players[fromId]={id:fromId,name:msg.name,score:0};broadcast({type:'players',players:state.players});sendTo(fromId,{type:'welcome',players:state.players,winScore:state.winScore,roundDuration:state.roundDuration});updateLobbyUI()}break;case 'welcome':state.players=msg.players;state.winScore=msg.winScore;state.roundDuration=msg.roundDuration||90;updateLobbyUI();break;case 'players':state.players=msg.players;updateLobbyUI();updateGamePlayers();break;case 'start-game':state.winScore=msg.winScore;state.roundDuration=msg.roundDuration||90;state.players=msg.players;state.currentDrawerId=msg.drawerId;state.word=msg.word;state.roundTime=state.roundDuration;state.revealedCount=msg.revealedCount||0;state.hintPositions=msg.hintPositions||[];startRoundUI();break;case 'draw-start':ctx.beginPath();ctx.moveTo(msg.x,msg.y);ctx.strokeStyle=msg.color;ctx.lineWidth=msg.size;break;case 'draw-move':ctx.lineTo(msg.x,msg.y);ctx.stroke();break;case 'draw-end':break;case 'fill':floodFill(msg.x,msg.y,msg.color);break;case 'clear':clearCanvas();break;case 'undo':restoreHistory();break;case 'guess':processGuess(msg.name,msg.text,fromId);break;case 'chat':addChat(msg.name+': '+msg.text);break;case 'correct':addChat('✅ '+msg.name+' acertou!');state.players=msg.players;updateGamePlayers();state.guessedThisRound.add(msg.id);break;case 'timer':state.roundTime=msg.t;state.revealedCount=msg.revealed||state.revealedCount;$('timer').textContent=state.roundTime;if(state.currentDrawerId!==state.me.id)$('word-display').textContent=makeHint();break;case 'round-end':showRoundEnd(msg.word,msg.players);break;case 'next-round':state.players=msg.players;state.currentDrawerId=msg.drawerId;state.word=msg.word;state.roundTime=state.roundDuration;state.revealedCount=msg.revealedCount||0;state.hintPositions=msg.hintPositions||[];startRoundUI();break;case 'game-end':showGameEnd(msg.players);break;case 'hint-reveal':state.revealedCount=msg.revealed;if(state.currentDrawerId!==state.me.id)$('word-display').textContent=makeHint();break}}
+function processGuess(name,text,id){if(!state.word||state.guessedThisRound.has(id)||id===state.currentDrawerId)return;const clean=text.trim().toLowerCase();const target=state.word.toLowerCase();if(clean===target){state.guessedThisRound.add(id);const pts=Math.max(50,Math.floor(100*(state.roundTime/state.roundDuration)));if(state.players[id])state.players[id].score+=pts;if(state.players[state.currentDrawerId])state.players[state.currentDrawerId].score+=Math.floor(pts/2);broadcast({type:'correct',name,id,players:state.players});addChat('✅ '+name+' acertou!');updateGamePlayers();const remaining=Object.keys(state.players).filter(pid=>pid!==state.currentDrawerId&&!state.guessedThisRound.has(pid));if(remaining.length===0)endRound()}else{broadcast({type:'chat',name,text});addChat(name+': '+text)}}
+function addChat(t){const d=document.createElement('div');d.textContent=t;$('chat').appendChild(d);$('chat').scrollTop=$('chat').scrollHeight}
+function updateLobbyUI(){const players=Object.values(state.players);$('lobby-players').innerHTML=players.map(p=>`<span class="player-tag">${p.name}${p.id===state.me.id?' (tu)':''}${state.isHost&&p.id===state.me.id?' 👑':''}</span>`).join('');$('btn-start-game').disabled=!(state.isHost&&players.length>=2)}
+function updateGamePlayers(){$('game-players').innerHTML=Object.values(state.players).map(p=>`<span class="player-tag">${p.name}: ${p.score}</span>`).join('');if(state.players[state.me.id])$('score-me').textContent=state.players[state.me.id].score+' pts'}
+function startRoundUI(){showScreen('screen-game');showOverlay(null);state.guessedThisRound=new Set();state.history=[];setTimeout(()=>{resizeCanvas();clearCanvas()},60);setTimeout(resizeCanvas,250);const isDrawer=state.currentDrawerId===state.me.id;$('tools').classList.toggle('show',isDrawer);$('guess-input').disabled=isDrawer;$('btn-guess').disabled=isDrawer;$('word-display').textContent=isDrawer?state.word:makeHint();$('timer').textContent=state.roundTime;updateGamePlayers();addChat(isDrawer?'É a tua vez de desenhar!':'Adivinha a palavra!');if(state.timerId)clearInterval(state.timerId);if(state.isHost){state.timerId=setInterval(()=>{state.roundTime--;if(state.roundTime<=0){endRound();return}const elapsed=state.roundDuration-state.roundTime;if([25,45,65].includes(elapsed)&&state.revealedCount<state.hintPositions.length){state.revealedCount++;broadcast({type:'hint-reveal',revealed:state.revealedCount})}broadcast({type:'timer',t:state.roundTime,revealed:state.revealedCount});$('timer').textContent=state.roundTime;if(!isDrawer)$('word-display').textContent=makeHint()},1000)}}
+function endRound(){if(state.timerId){clearInterval(state.timerId);state.timerId=null}if(!state.isHost)return;broadcast({type:'round-end',word:state.word,players:state.players});showRoundEnd(state.word,state.players);const winner=Object.values(state.players).find(p=>p.score>=state.winScore);if(winner){setTimeout(()=>{broadcast({type:'game-end',players:state.players});showGameEnd(state.players)},3500)}else{setTimeout(()=>{const drawerId=getNextDrawer();const word=pickWord();prepareHints(word);state.currentDrawerId=drawerId;state.word=word;state.roundTime=state.roundDuration;state.revealedCount=0;broadcast({type:'next-round',players:state.players,drawerId,word,hintPositions:state.hintPositions,revealedCount:0});startRoundUI()},4000)}}
+function showRoundEnd(word,players){showOverlay('overlay-round-end');$('round-end-text').innerHTML=`<b>A palavra era:</b><br><span style="font-size:28px">${word}</span>`;setTimeout(()=>showOverlay(null),3000);state.players=players;updateGamePlayers()}
+function showGameEnd(players){showScreen('screen-end');const sorted=Object.values(players).sort((a,b)=>b.score-a.score);$('podium').innerHTML=sorted.map((p,i)=>`<div style="padding:8px;background:#333;margin:4px 0;border-radius:8px">#${i+1} ${p.name} — ${p.score} pts</div>`).join('')}
+function getNextDrawer(){const ids=Object.keys(state.players);const idx=ids.indexOf(state.currentDrawerId);return ids[(idx+1)%ids.length]}
+const ICE={iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.relay.metered.ca:80'},{urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},{urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}]};
+function createPeerAsHost(code){return new Promise((resolve,reject)=>{if(state.peer)try{state.peer.destroy()}catch{}state.peer=new Peer('dea-'+code,{debug:0,config:ICE});state.peer.on('open',id=>{state.isHost=true;state.roomCode=code;state.me.id=id;state.players[id]={id,name:state.me.name,score:0};resolve(id)});state.peer.on('connection',conn=>{conn.on('open',()=>{state.conns[conn.peer]=conn;conn.on('data',d=>handleMessage(conn.peer,d));conn.on('close',()=>{delete state.conns[conn.peer];delete state.players[conn.peer];broadcast({type:'players',players:state.players});updateLobbyUI()})})});state.peer.on('error',err=>{if(err.type==='unavailable-id')reject('code-taken');else reject(err)})})}
+function createPeerAsClient(){return new Promise((resolve,reject)=>{if(state.peer)try{state.peer.destroy()}catch{}state.peer=new Peer({debug:0,config:ICE});state.peer.on('open',id=>{state.me.id=id;resolve(id)});state.peer.on('error',reject)})}
+function connectToHost(code){return new Promise((resolve,reject)=>{const conn=state.peer.connect('dea-'+code,{reliable:true});const t=setTimeout(()=>reject(new Error('Não foi possível ligar à sala. Confirma o código e tenta outra vez.')),20000);conn.on('open',()=>{clearTimeout(t);state.conns.host=conn;state.isHost=false;conn.send({type:'hello',name:state.me.name});conn.on('data',d=>handleMessage('host',d));resolve()});conn.on('error',e=>{clearTimeout(t);reject(e)})})}
+COLORS.forEach(c=>{const el=document.createElement('div');el.className='color';el.style.background=c;el.onclick=()=>{state.tool='pen';state.color=c;document.querySelectorAll('.color').forEach(x=>x.classList.remove('active'));el.classList.add('active')};$('colors').appendChild(el)});
+document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{state.size=+b.dataset.size;state.tool='pen'});
+$('btn-eraser').onclick=()=>state.tool='eraser';$('btn-fill').onclick=()=>state.tool='fill';$('btn-undo').onclick=()=>{restoreHistory();broadcast({type:'undo'})};$('btn-clear').onclick=()=>{clearCanvas();broadcast({type:'clear'})};
+$('btn-hint').onclick=()=>{if(state.currentDrawerId!==state.me.id)return;if(state.revealedCount<state.hintPositions.length){state.revealedCount++;broadcast({type:'hint-reveal',revealed:state.revealedCount});if(state.players[state.me.id])state.players[state.me.id].score=Math.max(0,state.players[state.me.id].score-15);updateGamePlayers()}};
+$('btn-create').onclick=async()=>{hideError('start-error');const name=$('input-name').value.trim();if(!name){showError('start-error','Escreve o teu nome!');return}state.me.name=name;showOverlay('overlay-waiting');$('waiting-text').textContent='A criar sala...';let attempts=0;while(attempts<8){const code=generateRoomCode();try{await createPeerAsHost(code);break}catch(e){if(e==='code-taken'){attempts++;continue}showOverlay(null);showError('start-error','Erro ao criar sala.');return}}if(!state.peer){showOverlay(null);showError('start-error','Não foi possível criar sala.');return}$('lobby-code').textContent=state.roomCode;showOverlay(null);showScreen('screen-lobby');updateLobbyUI()};
+$('btn-join').onclick=async()=>{hideError('start-error');const name=$('input-name').value.trim();const code=$('input-code').value.trim().toUpperCase();if(!name){showError('start-error','Escreve o teu nome!');return}if(code.length!==4){showError('start-error','O código tem 4 caracteres.');return}state.me.name=name;showOverlay('overlay-waiting');$('waiting-text').textContent='A ligar à sala '+code+'...';try{await createPeerAsClient();await connectToHost(code);state.roomCode=code;$('lobby-code').textContent=code;showOverlay(null);showScreen('screen-lobby')}catch(e){showOverlay(null);showError('start-error',e&&e.message?e.message:'Não foi possível entrar.');if(state.peer){try{state.peer.destroy()}catch{}state.peer=null}}};
+$('btn-start-game').onclick=()=>{if(!state.isHost)return;state.winScore=parseInt($('win-score').value,10);state.roundDuration=parseInt($('round-time').value,10);const ids=Object.keys(state.players);if(ids.length<2)return;const drawerId=ids[Math.floor(Math.random()*ids.length)];const word=pickWord();prepareHints(word);state.currentDrawerId=drawerId;state.word=word;state.roundTime=state.roundDuration;state.revealedCount=0;broadcast({type:'start-game',winScore:state.winScore,roundDuration:state.roundDuration,players:state.players,drawerId,word,hintPositions:state.hintPositions,revealedCount:0});startRoundUI()};
+$('btn-leave-lobby').onclick=()=>location.reload();
+$('btn-guess').onclick=()=>{const t=$('guess-input').value.trim();if(!t||state.currentDrawerId===state.me.id)return;$('guess-input').value='';if(state.isHost)processGuess(state.me.name,t,state.me.id);else broadcast({type:'guess',name:state.me.name,text:t})};
+$('guess-input').onkeydown=e=>{if(e.key==='Enter')$('btn-guess').click()};
+$('btn-play-again').onclick=()=>{if(state.isHost){Object.values(state.players).forEach(p=>p.score=0);const ids=Object.keys(state.players);const drawerId=ids[Math.floor(Math.random()*ids.length)];const word=pickWord();prepareHints(word);state.currentDrawerId=drawerId;state.word=word;state.roundTime=state.roundDuration;state.revealedCount=0;broadcast({type:'start-game',winScore:state.winScore,roundDuration:state.roundDuration,players:state.players,drawerId,word,hintPositions:state.hintPositions,revealedCount:0});startRoundUI()}else{showOverlay(null);showScreen('screen-lobby')}};
+$('btn-leave-end').onclick=()=>location.reload();
+$('btn-words').onclick=()=>{$('custom-words').value=loadCustomWords().join(', ');showScreen('screen-words')};
+$('btn-save-words').onclick=()=>{const arr=$('custom-words').value.split(/[,\n]/).map(s=>s.trim()).filter(Boolean);saveCustomWords(arr);showScreen('screen-start')};
+$('btn-back-words').onclick=()=>showScreen('screen-start');
+window.addEventListener('resize',resizeCanvas);
+window.addEventListener('orientationchange',()=>setTimeout(resizeCanvas,300));
+document.addEventListener('dblclick',e=>e.preventDefault(),{passive:false});
+</script>
+</body>
+</html>
